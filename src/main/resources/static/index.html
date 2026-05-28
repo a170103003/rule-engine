@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Rule Engine 測試工具</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"/>
+  <style>
+    body { background: #f0f2f5; }
+    .card { border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    .nav-tabs .nav-link { font-weight: 500; }
+    #result-box {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      border-radius: 8px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.85rem;
+      min-height: 180px;
+      padding: 1rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .badge-erc-clear  { background: #198754; }
+    .badge-erc-1z     { background: #dc3545; }
+    .badge-erc-2z     { background: #ffc107; color:#000; }
+    .status-bar { border-radius: 8px; padding: .6rem 1rem; font-size: .9rem; }
+    label { font-size: .85rem; font-weight: 500; }
+    .form-text { font-size: .75rem; }
+    textarea.restrain-input { font-family: monospace; font-size: .8rem; }
+    .spinner-border { width: 1.2rem; height: 1.2rem; }
+  </style>
+</head>
+<body>
+<div class="container py-4" style="max-width:860px">
+
+  <div class="mb-4">
+    <h4 class="fw-bold mb-1">⚙️ Rule Engine 測試工具</h4>
+    <p class="text-muted mb-0">APPRule ERC 決策引擎 — 入境 / 出境 規則測試</p>
+    <div class="mt-2">
+      <a class="btn btn-sm btn-outline-secondary" href="/kafka-test.html">Kafka 測試頁</a>
+    </div>
+  </div>
+
+  <!-- 端點切換 Tabs -->
+  <ul class="nav nav-tabs mb-0" id="apiTab">
+    <li class="nav-item">
+      <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-in">🛬 入境 In-Service</button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-out">🛫 出境 Out-Service</button>
+    </li>
+  </ul>
+
+  <div class="card border-top-0" style="border-top-left-radius:0">
+    <div class="card-body p-4">
+      <div class="tab-content">
+
+        <!-- ===== 入境 Tab ===== -->
+        <div class="tab-pane fade show active" id="tab-in">
+          <h6 class="text-secondary mb-3">POST /api/v1/apprules/in-service/decision</h6>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label>entryRcode</label>
+              <input id="in-entryRcode" class="form-control" value="0000" placeholder="0000 / 0301"/>
+              <div class="form-text">Entry check rcode（0000 / 0301 才繼續）</div>
+            </div>
+            <div class="col-md-4">
+              <label>entryResult</label>
+              <input id="in-entryResult" class="form-control" value="OK"/>
+            </div>
+            <div class="col-md-4">
+              <label>entryTxn</label>
+              <input id="in-entryTxn" class="form-control" value="TXN001"/>
+            </div>
+            <div class="col-md-4">
+              <label>applicantType</label>
+              <input id="in-applicantType" class="form-control" value="F" placeholder="T = 過境直接放行"/>
+              <div class="form-text">T = transit → 直接 clear</div>
+            </div>
+            <div class="col-md-4">
+              <label>accurateRcode</label>
+              <input id="in-accurateRcode" class="form-control" value="0000"/>
+            </div>
+            <div class="col-md-4">
+              <label>accurateResult</label>
+              <input id="in-accurateResult" class="form-control" value="OK"/>
+            </div>
+            <div class="col-md-8">
+              <label>accurateRestrains <span class="text-muted fw-normal">(JSON 陣列)</span></label>
+              <textarea id="in-accurateRestrains" class="form-control restrain-input" rows="4">[{"tableId":"6","fileType":"E","ctrlMark":"N"}]</textarea>
+              <div class="form-text">欄位：tableId、fileType、ctrlMark</div>
+            </div>
+            <div class="col-md-4">
+              <label>enable2z</label>
+              <select id="in-enable2z" class="form-select">
+                <option value="true">true（啟用 2Z 警示）</option>
+                <option value="false">false（停用 2Z）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2">
+            <button class="btn btn-primary" onclick="sendIn()">
+              <span id="in-spinner" class="spinner-border d-none me-1"></span>傳送
+            </button>
+            <button class="btn btn-outline-secondary" onclick="fillInPreset('clear')">範例：Clear</button>
+            <button class="btn btn-outline-secondary" onclick="fillInPreset('1z')">範例：1Z 禁入</button>
+            <button class="btn btn-outline-secondary" onclick="fillInPreset('2z')">範例：2Z 警示</button>
+            <button class="btn btn-outline-secondary" onclick="fillInPreset('transit')">範例：過境</button>
+          </div>
+        </div>
+
+        <!-- ===== 出境 Tab ===== -->
+        <div class="tab-pane fade" id="tab-out">
+          <h6 class="text-secondary mb-3">POST /api/v1/apprules/out-service/decision</h6>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label>alRcode</label>
+              <input id="out-alRcode" class="form-control" value="0000"/>
+            </div>
+            <div class="col-md-4">
+              <label>rrr <span class="text-muted fw-normal">(inOut 方向)</span></label>
+              <input id="out-rrr" class="form-control" value=":5" placeholder=":1 = 入境, :5 = 出境"/>
+            </div>
+            <div class="col-md-4">
+              <label>nation</label>
+              <input id="out-nation" class="form-control" value="TWN"/>
+            </div>
+            <div class="col-md-4">
+              <label>transit</label>
+              <select id="out-transit" class="form-select">
+                <option value="false">false</option>
+                <option value="true">true（過境）</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label>out</label>
+              <select id="out-out" class="form-select">
+                <option value="true">true（出境方向）</option>
+                <option value="false">false（入境方向）</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label>gotoChina</label>
+              <select id="out-gotoChina" class="form-select">
+                <option value="false">false</option>
+                <option value="true">true（前往中國）</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label>accRcode</label>
+              <input id="out-accRcode" class="form-control" value="0000"/>
+            </div>
+            <div class="col-md-4">
+              <label>accResult</label>
+              <input id="out-accResult" class="form-control" value="OK"/>
+            </div>
+            <div class="col-md-4">
+              <label>fzRcode</label>
+              <input id="out-fzRcode" class="form-control" value="0000"/>
+            </div>
+            <div class="col-md-12">
+              <label>fzResult</label>
+              <input id="out-fzResult" class="form-control" value="OK"/>
+            </div>
+            <div class="col-md-6">
+              <label>accRestrains <span class="text-muted fw-normal">(JSON 陣列)</span></label>
+              <textarea id="out-accRestrains" class="form-control restrain-input" rows="4">[{"tableId":"6","deal":"F","fileType":null,"dealChinese":""}]</textarea>
+              <div class="form-text">欄位：tableId、deal、fileType、dealChinese</div>
+            </div>
+            <div class="col-md-6">
+              <label>fzRestrains <span class="text-muted fw-normal">(JSON 陣列)</span></label>
+              <textarea id="out-fzRestrains" class="form-control restrain-input" rows="4">[]</textarea>
+            </div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2">
+            <button class="btn btn-primary" onclick="sendOut()">
+              <span id="out-spinner" class="spinner-border d-none me-1"></span>傳送
+            </button>
+            <button class="btn btn-outline-secondary" onclick="fillOutPreset('clear')">範例：Clear</button>
+            <button class="btn btn-outline-secondary" onclick="fillOutPreset('prohibited')">範例：禁出</button>
+            <button class="btn btn-outline-secondary" onclick="fillOutPreset('transit-reset')">範例：過境重置</button>
+            <button class="btn btn-outline-secondary" onclick="fillOutPreset('exception')">範例：Exception</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 結果顯示區 ===== -->
+  <div class="card mt-4">
+    <div class="card-header d-flex align-items-center gap-2">
+      <span class="fw-bold">結果</span>
+      <span id="result-badge" class="badge d-none"></span>
+      <span id="result-time" class="text-muted ms-auto" style="font-size:.8rem"></span>
+    </div>
+    <div class="card-body p-0">
+      <!-- Summary Bar -->
+      <div id="result-summary" class="d-none status-bar mx-3 mt-3"></div>
+      <!-- Raw JSON -->
+      <div class="p-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <small class="text-muted">JSON 回應</small>
+          <button class="btn btn-sm btn-outline-secondary py-0" onclick="copyResult()">複製</button>
+        </div>
+        <div id="result-box">（尚未傳送）</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 請求 Payload 顯示區 ===== -->
+  <div class="card mt-3">
+    <div class="card-header fw-bold">最後傳送的 Request Payload</div>
+    <div class="card-body p-3">
+      <div id="request-box" style="background:#f8f9fa;border-radius:6px;padding:.8rem;font-family:monospace;font-size:.8rem;white-space:pre-wrap;word-break:break-all;min-height:60px">（尚未傳送）</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── helpers ────────────────────────────────────────────────────────────────
+function v(id)   { return document.getElementById(id).value.trim(); }
+function sv(id,val) { document.getElementById(id).value = val; }
+
+function parseRestrains(id) {
+  const raw = v(id);
+  if (!raw || raw === '[]') return [];
+  try { return JSON.parse(raw); }
+  catch(e) { alert('JSON 格式錯誤（' + id + '）：' + e.message); throw e; }
+}
+
+function setSpinner(prefix, on) {
+  document.getElementById(prefix + '-spinner').classList.toggle('d-none', !on);
+}
+
+function showResult(data, ms) {
+  const json   = JSON.stringify(data, null, 2);
+  const box    = document.getElementById('result-box');
+  const badge  = document.getElementById('result-badge');
+  const sumEl  = document.getElementById('result-summary');
+  const timeEl = document.getElementById('result-time');
+
+  box.textContent = json;
+  timeEl.textContent = ms + ' ms';
+
+  // Syntax highlight
+  box.innerHTML = json.replace(
+    /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+    m => {
+      let cls = 'color:#cba6f7'; // number
+      if (/^"/.test(m)) {
+        cls = /:$/.test(m) ? 'color:#89b4fa' : 'color:#a6e3a1'; // key / string
+      } else if (/true|false/.test(m)) { cls = 'color:#f38ba8'; }
+      else if (/null/.test(m))         { cls = 'color:#6c7086'; }
+      return '<span style="' + cls + '">' + m + '</span>';
+    }
+  );
+
+  // ERC badge
+  badge.classList.remove('d-none', 'badge-erc-clear', 'badge-erc-1z', 'badge-erc-2z', 'bg-secondary');
+  if (data.erc) {
+    if (data.erc.includes('ERC+0Z')) { badge.className = 'badge badge-erc-clear'; badge.textContent = '✅ CLEARED'; }
+    else if (data.erc.includes('ERC+1Z')) { badge.className = 'badge badge-erc-1z'; badge.textContent = '🚫 PROHIBITED'; }
+    else if (data.erc.includes('ERC+2Z')) { badge.className = 'badge badge-erc-2z'; badge.textContent = '⚠️ VISA WARNING'; }
+    else { badge.className = 'badge bg-secondary'; badge.textContent = data.erc; }
+  }
+
+  // Summary bar
+  const parts = [];
+  if (data.handled !== undefined) parts.push('handled=' + data.handled);
+  if (data.msgCode  !== undefined) parts.push('msgCode=' + data.msgCode);
+  if (data.exception !== undefined && data.exception) parts.push('⚠️ exception=true');
+  if (data.processLog) parts.push('📋 ' + data.processLog);
+
+  const isOk = data.erc && data.erc.includes('ERC+0Z');
+  sumEl.className = 'status-bar mx-3 mt-3 ' + (isOk ? 'alert alert-success' : 'alert alert-danger');
+  sumEl.textContent = parts.join('   |   ');
+  sumEl.classList.remove('d-none');
+}
+
+function showError(err) {
+  document.getElementById('result-box').textContent = '❌ 錯誤：' + err;
+  document.getElementById('result-summary').classList.add('d-none');
+  document.getElementById('result-badge').classList.add('d-none');
+}
+
+function copyResult() {
+  const text = document.getElementById('result-box').innerText;
+  navigator.clipboard.writeText(text).then(() => alert('已複製到剪貼板'));
+}
+
+// ── In-Service ─────────────────────────────────────────────────────────────
+async function sendIn() {
+  const payload = {
+    entryRcode:       v('in-entryRcode')    || null,
+    entryResult:      v('in-entryResult')   || null,
+    entryTxn:         v('in-entryTxn')      || null,
+    applicantType:    v('in-applicantType') || null,
+    accurateRcode:    v('in-accurateRcode') || null,
+    accurateResult:   v('in-accurateResult')|| null,
+    accurateRestrains: parseRestrains('in-accurateRestrains'),
+    enable2z:         document.getElementById('in-enable2z').value === 'true'
+  };
+  await doPost('/api/v1/apprules/in-service/decision', payload, 'in');
+}
+
+// ── Out-Service ────────────────────────────────────────────────────────────
+async function sendOut() {
+  const payload = {
+    alRcode:      v('out-alRcode')  || null,
+    rrr:          v('out-rrr')      || null,
+    transit:      document.getElementById('out-transit').value === 'true',
+    out:          document.getElementById('out-out').value === 'true',
+    gotoChina:    document.getElementById('out-gotoChina').value === 'true',
+    nation:       v('out-nation')   || null,
+    accRcode:     v('out-accRcode') || null,
+    accResult:    v('out-accResult')|| null,
+    fzRcode:      v('out-fzRcode')  || null,
+    fzResult:     v('out-fzResult') || null,
+    accRestrains: parseRestrains('out-accRestrains'),
+    fzRestrains:  parseRestrains('out-fzRestrains')
+  };
+  await doPost('/api/v1/apprules/out-service/decision', payload, 'out');
+}
+
+// ── Common POST ─────────────────────────────────────────────────────────────
+async function doPost(url, payload, prefix) {
+  document.getElementById('request-box').textContent = JSON.stringify(payload, null, 2);
+  setSpinner(prefix, true);
+  const t0 = Date.now();
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    showResult(data, Date.now() - t0);
+  } catch(e) {
+    showError(e.message);
+  } finally {
+    setSpinner(prefix, false);
+  }
+}
+
+// ── Presets — In ───────────────────────────────────────────────────────────
+function fillInPreset(name) {
+  const presets = {
+    clear: {
+      entryRcode:'0000', entryResult:'OK', entryTxn:'TXN', applicantType:'F',
+      accurateRcode:'0000', accurateResult:'OK', accurateRestrains:'[]', enable2z:'true'
+    },
+    '1z': {
+      entryRcode:'0000', entryResult:'OK', entryTxn:'TXN', applicantType:'F',
+      accurateRcode:'0000', accurateResult:'OK',
+      accurateRestrains:'[{"tableId":"6","fileType":"X","ctrlMark":""}]', enable2z:'true'
+    },
+    '2z': {
+      entryRcode:'0000', entryResult:'OK', entryTxn:'TXN', applicantType:'F',
+      accurateRcode:'0000', accurateResult:'OK',
+      accurateRestrains:'[{"tableId":"6","fileType":"E","ctrlMark":"N"}]', enable2z:'true'
+    },
+    transit: {
+      entryRcode:'0000', entryResult:'OK', entryTxn:'TXN', applicantType:'T',
+      accurateRcode:'0000', accurateResult:'OK', accurateRestrains:'[]', enable2z:'false'
+    }
+  };
+  const p = presets[name]; if (!p) return;
+  sv('in-entryRcode',       p.entryRcode);
+  sv('in-entryResult',      p.entryResult);
+  sv('in-entryTxn',         p.entryTxn);
+  sv('in-applicantType',    p.applicantType);
+  sv('in-accurateRcode',    p.accurateRcode);
+  sv('in-accurateResult',   p.accurateResult);
+  sv('in-accurateRestrains',p.accurateRestrains);
+  document.getElementById('in-enable2z').value = p.enable2z;
+}
+
+// ── Presets — Out ──────────────────────────────────────────────────────────
+function fillOutPreset(name) {
+  const base = { alRcode:'0000', rrr:':5', transit:'false', out:'true', gotoChina:'false',
+                 nation:'TWN', accRcode:'0000', accResult:'OK', fzRcode:'0000', fzResult:'OK',
+                 accRestrains:'[]', fzRestrains:'[]' };
+  const presets = {
+    clear:         { ...base },
+    prohibited:    { ...base, accRestrains:'[{"tableId":"6","deal":"F","fileType":null,"dealChinese":""}]' },
+    'transit-reset': { ...base, transit:'true', out:'false', rrr:':1',
+                       accRestrains:'[{"tableId":"6","deal":"F","fileType":null,"dealChinese":""}]' },
+    exception:     { ...base, alRcode:'0301' }
+  };
+  const p = presets[name]; if (!p) return;
+  sv('out-alRcode',      p.alRcode);
+  sv('out-rrr',          p.rrr);
+  sv('out-nation',       p.nation);
+  sv('out-accRcode',     p.accRcode);
+  sv('out-accResult',    p.accResult);
+  sv('out-fzRcode',      p.fzRcode);
+  sv('out-fzResult',     p.fzResult);
+  sv('out-accRestrains', p.accRestrains);
+  sv('out-fzRestrains',  p.fzRestrains);
+  document.getElementById('out-transit').value  = p.transit;
+  document.getElementById('out-out').value      = p.out;
+  document.getElementById('out-gotoChina').value = p.gotoChina;
+}
+</script>
+</body>
+</html>
